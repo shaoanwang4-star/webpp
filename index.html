@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#1c1f27">
+<meta name="referrer" content="no-referrer">
+<title>漫库 · 上传/阅读/弹幕/好友</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <a class="brand" href="#/home">漫库</a>
+  <nav class="topnav" data-el="topnav"></nav>
+  <div class="topuser" data-el="topuser"></div>
+</header>
+
+<main id="view" class="view"></main>
+
+<footer class="footbar">
+  <span>游客可直接阅读 · 仅发布者可编辑删除 · 数据保存在本机浏览器</span>
+</footer>
+
+<div id="toasts" class="toasts" aria-live="polite"></div>
+<div id="modal" class="modal hidden" role="dialog" aria-modal="true">
+  <div class="modal-box">
+    <div class="modal-head"><span data-el="modal-title"></span><button class="x" data-act="modal-close">✕</button></div>
+    <div class="modal-body" data-el="modal-body"></div>
+    <div class="modal-foot" data-el="modal-foot"></div>
+  </div>
+</div>
+
+<noscript><p style="padding:1rem">本站需要 JavaScript。</p></noscript>
+
+<!-- ============ 视图模板（SPA 单文件，省去多页面跳转） ============ -->
+
+<template id="tpl-home">
+  <section class="page">
+    <div class="hero">
+      <h1>漫库</h1>
+      <p class="hero-sub">漫画上传 · 访客可读 · 弹幕互动 · 好友分享 · 专业修图 · 防盗保护</p>
+      <p class="hero-note" data-el="guest-note"></p>
+    </div>
+
+    <div class="filterbar">
+      <input type="search" class="grow" data-field="q" placeholder="搜索标题 / 作者 / 标签">
+      <select data-field="sort">
+        <option value="new">最新发布</option>
+        <option value="hot">阅读最多</option>
+        <option value="title">标题排序</option>
+      </select>
+    </div>
+    <div class="chips" data-el="chips">
+      <button class="chip active" data-scope="all">全部</button>
+      <button class="chip" data-scope="mine">我的</button>
+      <button class="chip" data-scope="friend">好友</button>
+      <button class="chip" data-scope="shared">分享给我的</button>
+      <button class="chip" data-scope="fav">收藏</button>
+    </div>
+
+    <div class="grid" data-el="grid"></div>
+    <p class="empty hidden" data-el="empty">这里还空着，换个条件或发布一部漫画试试。</p>
+
+    <template data-tpl="card">
+      <article class="card">
+        <a class="cover" href="#"><img alt=""><span class="badge pages"></span></a>
+        <h3 class="title"></h3>
+        <p class="meta"></p>
+        <p class="desc"></p>
+        <div class="tags"></div>
+        <div class="card-actions">
+          <a class="btn green read" href="#">阅读</a>
+          <a class="btn amber edit hidden" href="#">编辑</a>
+          <button class="btn red del hidden">删除</button>
+          <button class="btn ghost fav">收藏</button>
+        </div>
+      </article>
+    </template>
+  </section>
+</template>
+
+<template id="tpl-login">
+  <section class="page narrow">
+    <div class="panel">
+      <h2>登录漫库</h2>
+      <p class="hint">账号保存在本机浏览器；测试账号 admin / 123456。游客也能浏览和阅读漫画。</p>
+      <form class="form" data-el="login-form">
+        <label>用户名<input name="user" autocomplete="username" required maxlength="20"></label>
+        <label>密码<input name="pass" type="password" autocomplete="current-password" required maxlength="64"></label>
+        <div class="row">
+          <button class="btn blue grow" type="submit">登录</button>
+          <button class="btn ghost" type="button" data-act="guest">以游客浏览</button>
+        </div>
+        <p class="error" data-el="login-error"></p>
+      </form>
+      <hr>
+      <form class="form" data-el="reg-form">
+        <h3>注册新账号</h3>
+        <div class="row">
+          <input name="ruser" placeholder="新用户名" required minlength="2" maxlength="20">
+          <input name="rpass" type="password" placeholder="密码" required minlength="6" maxlength="64">
+        </div>
+        <div class="row">
+          <input name="rpass2" type="password" placeholder="确认密码" required>
+          <button class="btn blue" type="submit">注册并登录</button>
+        </div>
+        <p class="hint">密码用 SHA-256 + 随机盐摘要后保存，不留明文。</p>
+        <p class="error" data-el="reg-error"></p>
+      </form>
+    </div>
+  </section>
+</template>
+
+<template id="tpl-edit">
+  <section class="page wide">
+    <div class="edit-head">
+      <h2 data-el="heading">发布新漫画</h2>
+      <div class="row">
+        <button class="btn ghost" data-act="back">返回</button>
+        <button class="btn blue" data-act="save">保存并发布</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <form class="form two" data-el="meta">
+        <label>标题<input name="title" maxlength="60" required></label>
+        <label>作者署名<input name="pen" maxlength="30"></label>
+        <label class="span2">简介<textarea name="desc" rows="2" maxlength="200"></textarea></label>
+        <label>标签（逗号分隔）<input name="tags" maxlength="120" placeholder="热血, 连载, 同人"></label>
+        <label>可见范围
+          <select name="vis">
+            <option value="public">公开（游客可读）</option>
+            <option value="friend">仅好友可读</option>
+            <option value="private">仅自己</option>
+          </select>
+        </label>
+        <label>水印文字<input name="mark" maxlength="20" placeholder="留空则用 用户名+ID"></label>
+        <label class="switch"><input type="checkbox" name="protect" checked> 开启防盗图（禁拖拽/禁右键/截图遮罩）</label>
+        <label class="switch"><input type="checkbox" name="allowDm" checked> 允许发送弹幕</label>
+      </form>
+    </div>
+
+    <div class="panel">
+      <div class="pages-head">
+        <h3>页数与图片 <span data-el="page-count">0 页</span></h3>
+        <div class="row wrap">
+          <button class="btn green" data-act="add-image">＋ 添加图片页</button>
+          <button class="btn ghost" data-act="add-text">＋ 添加文字页</button>
+          <input type="file" accept="image/*" multiple class="hidden" data-el="file">
+          <button class="btn ghost" data-act="download-template">下载示例图片</button>
+        </div>
+      </div>
+      <p class="hint">每页可单独用「修图」打开专业图片编辑（画笔/几何标注/滤镜/裁剪透视/对称辅助线）。删除页码不影响原始图片文件。</p>
+      <ul class="page-list" data-el="page-list"></ul>
+      <template data-tpl="page-item">
+        <li class="page-item">
+          <div class="thumb"><img alt=""></div>
+          <div class="page-info">
+            <div class="line1"><b class="pno"></b><input class="ptitle" maxlength="30" placeholder="页码标题（可留空）"></div>
+            <textarea class="ptext hidden" rows="3" placeholder="本页文字内容"></textarea>
+            <p class="psize"></p>
+          </div>
+          <div class="page-tools">
+            <button class="btn tiny" data-pact="up">↑</button>
+            <button class="btn tiny" data-pact="down">↓</button>
+            <button class="btn tiny blue" data-pact="retouch">修图</button>
+            <button class="btn tiny ghost" data-pact="replace">换图</button>
+            <button class="btn tiny amber" data-pact="cover">设为封面</button>
+            <button class="btn tiny red" data-pact="drop">删页</button>
+          </div>
+        </li>
+      </template>
+    </div>
+
+    <div class="panel">
+      <h3>弹幕预置（作者可先放几条带节奏）</h3>
+      <div class="row">
+        <input class="grow" data-field="seed-text" placeholder="例如：第 3 页 这里有个伏笔">
+        <button class="btn blue" data-act="add-seed">添加</button>
+      </div>
+      <ul class="seed-list" data-el="seed-list"></ul>
+    </div>
+  </section>
+</template>
+
+<template id="tpl-reader">
+  <section class="reader" data-el="root">
+    <div class="reader-bar">
+      <a class="btn ghost tiny" href="#/home">← 书库</a>
+      <span class="r-title" data-el="title">加载中…</span>
+      <button class="btn tiny" data-act="dm-toggle">弹幕开</button>
+      <button class="btn tiny blue" data-act="menu">设置</button>
+    </div>
+
+    <div class="stage" data-el="stage">
+      <canvas class="page-canvas" data-el="canvas"></canvas>
+      <div class="page-text hidden" data-el="page-text"></div>
+      <div class="dm-layer" data-el="dm"></div>
+      <div class="shield" data-el="shield"></div>
+      <div class="flip left" data-flip="prev"><span>‹</span></div>
+      <div class="flip right" data-flip="next"><span>›</span></div>
+      <div class="stage-loading" data-el="stage-loading">载入本页…</div>
+      <div class="screenshot-guard hidden" data-el="guard">为保护版权，切到后台/截图时已遮罩</div>
+    </div>
+
+    <div class="reader-dock">
+      <div class="dock-row">
+        <button class="btn grey" data-act="prev">上一页</button>
+        <input type="range" min="1" value="1" data-el="slider" class="grow">
+        <button class="btn green" data-act="next">下一页</button>
+      </div>
+      <div class="dock-row">
+        <span class="page-info" data-el="page-info">1 / 1</span>
+        <input type="number" class="jump" min="1" data-field="jump" placeholder="页码">
+        <button class="btn tiny ghost" data-act="jump">跳转</button>
+        <span class="tip">电脑 WASD/方向键/空格；手机音量键或左右滑动</span>
+      </div>
+      <form class="dm-send" data-el="dm-send">
+        <input class="grow" data-field="dm" maxlength="60" placeholder="发条弹幕说说这一页…">
+        <input type="color" value="#ffffff" data-field="dmc" title="弹幕颜色">
+        <select data-field="dmp" title="弹幕位置">
+          <option value="scroll">滚动</option>
+          <option value="top">顶部</option>
+          <option value="bottom">底部</option>
+        </select>
+        <button class="btn blue" type="submit">发送</button>
+      </form>
+    </div>
+
+    <div class="reader-menu hidden" data-el="menu">
+      <h3>阅读设置</h3>
+      <div class="menu-grid">
+        <label class="switch"><input type="checkbox" data-set="volumeKeys" checked> 音量键翻页</label>
+        <span class="kstate" data-el="volume-state">未检测到音量键事件</span>
+        <label class="switch"><input type="checkbox" data-set="wasd" checked> 电脑 WASD 翻页</label>
+        <label class="switch"><input type="checkbox" data-set="tapFlip" checked> 点屏幕两侧翻页</label>
+        <label class="switch"><input type="checkbox" data-set="swipe" checked> 左右滑动翻页</label>
+        <label class="switch"><input type="checkbox" data-set="longStrip"> 长图连续模式</label>
+        <label class="switch"><input type="checkbox" data-set="autoPage"> 自动翻页</label>
+        <input type="number" class="tiny-input" min="2" max="60" value="8" data-field="autoSec" title="每页停留秒数">
+        <label class="switch"><input type="checkbox" data-set="sepia"> 护眼暖色</label>
+        <label class="switch"><input type="checkbox" data-set="fitWidth" checked> 按宽度适配</label>
+        <label class="switch"><input type="checkbox" data-set="secBlur" checked> 切后台自动遮屏（防截屏）</label>
+      </div>
+      <div class="menu-grid">
+        <label>弹幕速度 <input type="range" min="3" max="14" value="8" data-field="dmSpeed"></label>
+        <label>弹幕透明度 <input type="range" min="20" max="100" value="90" data-field="dmOpacity"></label>
+        <label>显示密度 <input type="range" min="1" max="10" value="6" data-field="dmDensity"></label>
+        <label class="switch"><input type="checkbox" data-set="dmFriends"> 只看好友弹幕</label>
+      </div>
+      <p class="hint">音量键说明：浏览器通常把音量键交给系统处理，网页无法保证收到。开启后本机会自动尝试监听，并可用屏幕两侧点击作为等效翻页。</p>
+    </div>
+  </section>
+</template>
+
+<template id="tpl-mine">
+  <section class="page">
+    <div class="page-head"><h2>我的漫画</h2><a class="btn blue" href="#/new">＋ 新建</a></div>
+    <div class="panel">
+      <h3>账户</h3>
+      <p class="acct" data-el="acct"></p>
+      <div class="row wrap">
+        <button class="btn ghost" data-act="rename">改署名</button>
+        <button class="btn ghost" data-act="export">导出我的数据</button>
+        <button class="btn red" data-act="wipe">清空本机全部数据</button>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>作品管理</h3>
+      <p class="hint">只有你自己（发布者）能编辑或删除这些漫画；删除漫画会同时清理占用的图片存储。</p>
+      <ul class="mine-list" data-el="mine-list"></ul>
+    </div>
+  </section>
+</template>
+
+<template id="tpl-friends">
+  <section class="page">
+    <div class="page-head"><h2>好友</h2></div>
+    <div class="panel">
+      <h3>添加好友</h3>
+      <form class="row" data-el="search-form">
+        <input class="grow" data-field="fq" placeholder="按用户名搜索本机账号">
+        <button class="btn blue" type="submit">搜索</button>
+      </form>
+      <ul class="user-list" data-el="search-result"></ul>
+    </div>
+    <div class="two-col">
+      <div class="panel">
+        <h3>收到的申请 <span class="pill" data-el="in-count">0</span></h3>
+        <ul class="req-list" data-el="inbox"></ul>
+        <h3>我发出的申请</h3>
+        <ul class="req-list" data-el="outbox"></ul>
+      </div>
+      <div class="panel">
+        <h3>好友列表 <span class="pill" data-el="fr-count">0</span></h3>
+        <ul class="fr-list" data-el="list"></ul>
+        <p class="hint">把漫画设为「仅好友可读」后，好友能在首页「好友」标签看到并阅读。</p>
+      </div>
+    </div>
+  </section>
+</template>
+
+<!-- 图片编辑/绘画辅助（editor.js 驱动） -->
+<div id="editor" class="editor hidden">
+  <div class="ed-bar">
+    <b>修图 · 绘画辅助</b>
+    <div class="ed-tools" data-el="tools"></div>
+    <div class="row">
+      <button class="btn tiny ghost" data-act="undo">撤销</button>
+      <button class="btn tiny ghost" data-act="redo">重做</button>
+      <button class="btn tiny ghost" data-act="reset">还原原图</button>
+      <button class="btn tiny red" data-act="cancel">取消</button>
+      <button class="btn tiny blue" data-act="save">保存替换本页</button>
+    </div>
+  </div>
+  <div class="ed-body">
+    <aside class="ed-props" data-el="props"></aside>
+    <div class="ed-stage" data-el="stage"><canvas data-el="canvas"></canvas></div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+<script src="editor.js"></script>
+</body>
+</html>
